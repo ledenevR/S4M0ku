@@ -1,0 +1,41 @@
+name: Bootstrap foundation
+
+on:
+  push:
+    branches:
+      - agent/publish-foundation
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    if: github.event.head_commit.message == 'chore: bootstrap foundation snapshot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rebuild snapshot from verified upstream parent and bundle patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode .bootstrap/foundation.patch.gz.b64 | gzip -d > /tmp/foundation.patch
+          git init /tmp/foundation
+          git -C /tmp/foundation fetch --depth=1 https://github.com/artevhr/heroku-userbot.git b789dac9bfe357e50b9558ed7edc2e7a2e3213d8
+          git -C /tmp/foundation checkout --detach FETCH_HEAD
+          git -C /tmp/foundation apply --index --binary /tmp/foundation.patch
+          actual_tree="$(git -C /tmp/foundation write-tree)"
+          test "$actual_tree" = "d8e2694a483f369f99136107566b96e1ea673cb1"
+          rsync -a --delete --exclude='.git/' /tmp/foundation/ "$GITHUB_WORKSPACE/"
+
+      - name: Publish reconstructed snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: establish S4M0ku foundation"
+          git push origin HEAD:agent/publish-foundation
